@@ -112,4 +112,4 @@ The [Technical guide](TECHNICAL.md#key-syntax-differences) shows the same four i
 | PUT | `/api/products/:id` | Update a product |
 | DELETE | `/api/products/:id` | Delete a product |
 
-Tech stack: Node.js and Express, Jest and Supertest, Playwright (API mode), ESLint 9. More detail, the product schema and the project layout are in the [Technical guide](TECHNICAL.md).
+Tech stack: Node.js and Express, Jest and Supertest, Playwright (API mode), ESLint 10. More detail, the product schema and the project layout are in the [Technical guide](TECHNICAL.md).

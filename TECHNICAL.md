@@ -102,7 +102,7 @@ GitLab CI:       needs: [unit-test]
 Azure DevOps:    dependsOn: UnitTest
 
 # Artifact — pass a file from one job to the next
-GitHub Actions:  uses: actions/upload-artifact@v4   /   actions/download-artifact@v4
+GitHub Actions:  uses: actions/upload-artifact@v7   /   actions/download-artifact@v8
 GitLab CI:       artifacts: paths: [artifact/]       /   (auto-downloaded via needs:)
 Azure DevOps:    PublishBuildArtifacts@1             /   DownloadBuildArtifacts@0
 
@@ -121,8 +121,8 @@ Azure DevOps:    condition: eq(variables['Build.SourceBranch'], 'refs/heads/main
 
 | Topic | GitHub Actions | GitLab CI | Azure DevOps |
 |---|---|---|---|
-| Node setup | `actions/setup-node@v4` | `node:20-alpine` image | `NodeTool@0` (`20.x`) |
-| Browsers for integration tests | `npx playwright install chromium --with-deps` | `mcr.microsoft.com/playwright:v1.49.0-noble` image | `npx playwright install chromium --with-deps` |
+| Node setup | `actions/setup-node@v7` | `node:20-alpine` image | `NodeTool@0` (`20.x`) |
+| Browsers for integration tests | `npx playwright install chromium --with-deps` | `mcr.microsoft.com/playwright:v1.66.1-noble` image | `npx playwright install chromium --with-deps` |
 | Coverage | Uploaded as the `coverage-report` artifact | Artifact, plus a `coverage:` regex and a Cobertura report for the GitLab UI | `PublishCodeCoverageResults@2` plus a `coverage-report` pipeline artifact |
 | Triggers | Push and pull request to `main` | Defaults | Push and pull request to `main` |
 
@@ -159,8 +159,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 20, cache: npm }
       - run: npm ci
       - run: npm run lint
@@ -171,7 +171,7 @@ jobs:
     steps:
       # ...checkout, setup-node, npm ci...
       - run: npm run test:unit -- --coverage --coverageReporters=text --coverageReporters=lcov
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: coverage-report, path: coverage/, retention-days: 30 }
 ```
@@ -188,7 +188,7 @@ The deploy job runs in a GitHub Environment, which is where an approval gate is 
       name: staging
       url: https://example.com/api/products
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: product-api }
       # ...verify the tarball, then the simulated deploy
 ```
@@ -246,7 +246,7 @@ To make the GitHub deploy wait for a person, add required reviewers under **Sett
 | API | Node.js, Express |
 | Unit tests | Jest, Supertest |
 | Integration tests | Playwright (API mode) |
-| Linting | ESLint 9 |
+| Linting | ESLint 10 |
 | CI/CD | GitHub Actions, GitLab CI, Azure DevOps |
 
 ## Test coverage
@@ -295,7 +295,7 @@ Teams move between CI systems. The comparison tables show that the ideas are the
 | Integration job fails on a fresh machine with a missing browser | Playwright browsers are not installed | Run `npx playwright install chromium` |
 | Deploy job never starts | It waits for approval (only when reviewers are set), or the run is not on `main` | Approve it under the run's **Review deployments**, or check the branch |
 | Deploy job is skipped on a pull request | `if: github.ref == 'refs/heads/main'` | Expected: only `main` deploys |
-| Lint passes locally but fails in CI | Different Node or dependency versions | Use Node 20 and `npm ci`, as CI does |
+| Lint passes locally but fails in CI | Different Node or dependency versions | Use Node 20.19 or later and `npm ci`, as CI does |
 
 ## Development
 

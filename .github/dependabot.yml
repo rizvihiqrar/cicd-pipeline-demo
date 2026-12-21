@@ -12,7 +12,10 @@ updates:
       # eslint and @eslint/js must move together, majors included.
       eslint:
         patterns: ["eslint", "@eslint/*"]
+      # Without the exclude, Dependabot counts this catch-all as the more specific group for
+      # @eslint/js and splits it from eslint.
       npm-minor-and-patch:
+        exclude-patterns: ["eslint", "@eslint/*"]
         update-types: [minor, patch]
     ignore:
       # Express 5 changes behaviour: port to it by hand, not through an automatic pull request.
