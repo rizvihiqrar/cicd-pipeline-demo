@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "description": "Node.js REST API with a 5-stage GitHub Actions CI/CD pipeline — lint, unit tests, integration tests, artifact packaging, and environment-gated deploy",
   "main": "server.js",
+  "engines": { "node": "^20.19.0 || ^22.13.0 || >=24" },
   "scripts": {
     "start":           "node server.js",
     "lint":            "eslint \"src/**/*.js\" \"tests/unit/**/*.js\" server.js",
-    "test:unit":       "jest --testPathPattern=tests/unit",
+    "test:unit":       "jest tests/unit",
     "test:integration":"playwright test",
-    "test":            "jest --testPathPattern=tests/unit && playwright test"
+    "test":            "jest tests/unit && playwright test"
   },
   "dependencies": {
     "express": "^4.22.3"

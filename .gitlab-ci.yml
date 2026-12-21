@@ -48,7 +48,7 @@ unit-test:
 # ── 3. Integration tests ─────────────────────────────────────────────────────
 integration-test:
   stage: integration-test
-  image: mcr.microsoft.com/playwright:v1.49.0-noble
+  image: mcr.microsoft.com/playwright:v1.66.1-noble
   needs: [unit-test]
   script:
     - npm ci
