@@ -27,8 +27,8 @@ stages:
     steps:
     - task: NodeTool@0
       inputs:
-        versionSpec: '20.x'
-      displayName: Use Node 20
+        versionSpec: '24.x'
+      displayName: Use Node 24
 
     - script: npm ci
       displayName: Install dependencies
@@ -48,8 +48,8 @@ stages:
     steps:
     - task: NodeTool@0
       inputs:
-        versionSpec: '20.x'
-      displayName: Use Node 20
+        versionSpec: '24.x'
+      displayName: Use Node 24
 
     - script: npm ci
       displayName: Install dependencies
@@ -83,8 +83,8 @@ stages:
     steps:
     - task: NodeTool@0
       inputs:
-        versionSpec: '20.x'
-      displayName: Use Node 20
+        versionSpec: '24.x'
+      displayName: Use Node 24
 
     - script: npm ci
       displayName: Install dependencies
@@ -114,8 +114,8 @@ stages:
     steps:
     - task: NodeTool@0
       inputs:
-        versionSpec: '20.x'
-      displayName: Use Node 20
+        versionSpec: '24.x'
+      displayName: Use Node 24
 
     - script: npm ci --omit=dev
       displayName: Install production dependencies
