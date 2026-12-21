@@ -299,6 +299,8 @@ Teams move between CI systems. The comparison tables show that the ideas are the
 
 ## Development
 
+`package.json` overrides `glob` and `minimatch` to their patched majors, because Jest 30 and its coverage tooling still ask for versions with open advisories. Remove the two overrides once `npm audit` stays clean without them.
+
 ```bash
 npm install
 npm run lint              # ESLint
