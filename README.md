@@ -46,7 +46,7 @@ npm run lint && npm run test:unit && npm run test:integration && npm start
 - The app is packaged once, as a tarball, and the deploy step downloads and lists that same file
 - Production dependencies only in the package, with no tests or coverage inside
 - A side-by-side [syntax comparison](TECHNICAL.md#three-platform-comparison) of how each platform does gating, artifacts and approval
-- Dependabot pull requests run through the same pipeline before they merge
+- Dependabot opens monthly grouped updates and security fixes, and both run through the same pipeline before they merge
 
 ## The pipeline
 

@@ -1,0 +1,27 @@
+# Monthly version updates, on top of the security updates GitHub already opens.
+# Each pull request runs the same pipeline as any other change before it merges.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/", "/scripts/screenshots"]
+    schedule:
+      interval: monthly
+    # Room for a major upgrade that waits to be ported, without holding back the rest.
+    open-pull-requests-limit: 5
+    groups:
+      # eslint and @eslint/js must move together, majors included.
+      eslint:
+        patterns: ["eslint", "@eslint/*"]
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Express 5 changes behaviour: port to it by hand, not through an automatic pull request.
+      - dependency-name: "express"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
