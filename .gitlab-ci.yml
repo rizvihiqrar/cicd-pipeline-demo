@@ -15,7 +15,7 @@ stages:
 # ── 1. Lint ─────────────────────────────────────────────────────────────────
 lint:
   stage: lint
-  image: node:20-alpine
+  image: node:24-alpine
   cache:
     key: $CI_COMMIT_REF_SLUG
     paths: [node_modules/]
@@ -26,7 +26,7 @@ lint:
 # ── 2. Unit tests ────────────────────────────────────────────────────────────
 unit-test:
   stage: unit-test
-  image: node:20-alpine
+  image: node:24-alpine
   needs: [lint]
   cache:
     key: $CI_COMMIT_REF_SLUG
@@ -62,7 +62,7 @@ integration-test:
 # ── 4. Build & package ───────────────────────────────────────────────────────
 build-artifact:
   stage: build-artifact
-  image: node:20-alpine
+  image: node:24-alpine
   needs: [integration-test]
   script:
     - npm ci --omit=dev

@@ -121,7 +121,7 @@ Azure DevOps:    condition: eq(variables['Build.SourceBranch'], 'refs/heads/main
 
 | Topic | GitHub Actions | GitLab CI | Azure DevOps |
 |---|---|---|---|
-| Node setup | `actions/setup-node@v7` | `node:20-alpine` image | `NodeTool@0` (`20.x`) |
+| Node setup | `actions/setup-node@v7` | `node:24-alpine` image | `NodeTool@0` (`24.x`) |
 | Browsers for integration tests | `npx playwright install chromium --with-deps` | `mcr.microsoft.com/playwright:v1.66.1-noble` image | `npx playwright install chromium --with-deps` |
 | Coverage | Uploaded as the `coverage-report` artifact | Artifact, plus a `coverage:` regex and a Cobertura report for the GitLab UI | `PublishCodeCoverageResults@2` plus a `coverage-report` pipeline artifact |
 | Triggers | Push and pull request to `main` | Defaults | Push and pull request to `main` |
@@ -132,7 +132,7 @@ The pipeline is configured by a few files. Defaults come from the files in the r
 
 | Setting | Where | Value | What it does |
 |---|---|---|---|
-| Node version | Workflow and pipeline files | `20` | Runtime for every job |
+| Node version | Workflow and pipeline files | `24` | Runtime for every job, except GitLab's integration job, which uses the Node in the Playwright image (26) |
 | Coverage minimum | [`jest.config.cjs`](jest.config.cjs) `coverageThreshold.global.lines` | `80` | Unit-test job fails below 80% line coverage |
 | Coverage scope | [`jest.config.cjs`](jest.config.cjs) `collectCoverageFrom` | `src/**/*.js` | Which files count toward coverage |
 | Port | `PORT` environment variable | `3001` | Port the API listens on |
@@ -161,7 +161,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        with: { node-version: 20, cache: npm }
+        with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run lint
 
@@ -295,7 +295,7 @@ Teams move between CI systems. The comparison tables show that the ideas are the
 | Integration job fails on a fresh machine with a missing browser | Playwright browsers are not installed | Run `npx playwright install chromium` |
 | Deploy job never starts | It waits for approval (only when reviewers are set), or the run is not on `main` | Approve it under the run's **Review deployments**, or check the branch |
 | Deploy job is skipped on a pull request | `if: github.ref == 'refs/heads/main'` | Expected: only `main` deploys |
-| Lint passes locally but fails in CI | Different Node or dependency versions | Use Node 20.19 or later and `npm ci`, as CI does |
+| Lint passes locally but fails in CI | Different Node or dependency versions | Use Node 24 and `npm ci`, as CI does |
 
 ## Development
 
