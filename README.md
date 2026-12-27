@@ -8,6 +8,12 @@ A small Node.js REST API with the same five-stage pipeline written for three CI/
 
 **[Technical guide →](TECHNICAL.md)**
 
+## Start here
+
+- **What it is:** A small Node API with the same five-stage pipeline written for GitHub Actions, GitLab CI and Azure DevOps.
+- **Open first:** [the latest pipeline run on main](https://github.com/rizvihiqrar/cicd-pipeline-demo/actions/workflows/ci-cd.yml)
+- **Run it:** `npm install`, then `npm run lint && npm run test:unit && npm start` (the integration tests need a browser: see Installation)
+
 ## In plain English
 
 When a developer changes code, a robot checks it before it can go live: it reads the code for mistakes, runs the tests, packages the app, and then runs a practice deploy that prints a message instead of sending anything to a server. If any check fails, everything after it is skipped, so broken code never reaches the package or the deploy.
