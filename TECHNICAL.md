@@ -142,7 +142,7 @@ npm run drill:approval -- --live rizvihiqrar/cicd-pipeline-demo # also asks GitH
 | `aud` | `api://cicd-pipeline-demo-mock` |
 | `ref` | `refs/heads/main` |
 
-A pull request run has a different `sub` (`...:pull_request`), so it is denied: that is why WP-4 keeps token-minting jobs off pull requests. 15 unit tests cover the decision and the command line. A long-lived key is the thing to avoid: it can leak, it does not expire, and it works from anywhere. WP-1 is the check that stops one from being added.
+GitHub may write numeric owner and repository ids into the subject (`repo:owner@123/name@456:environment:staging`); the mock removes them before comparing, which the first real run on main showed was needed. A pull request run has a different `sub` (`...:pull_request`), so it is denied: that is why WP-4 keeps token-minting jobs off pull requests. 15 unit tests cover the decision and the command line. A long-lived key is the thing to avoid: it can leak, it does not expire, and it works from anywhere. WP-1 is the check that stops one from being added.
 
 ### Terraform pipeline
 
