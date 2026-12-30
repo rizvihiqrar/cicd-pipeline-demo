@@ -46,7 +46,7 @@ npm run lint && npm run test:unit && npm run test:integration && npm start
 - One pipeline, five stages: lint, unit test, integration test, build artifact, deploy
 - Written three times: GitHub Actions, GitLab CI and Azure DevOps Pipelines
 - Every stage waits for the one before it, so a failure stops everything after it
-- 101 unit tests (Jest: 42 for the API, 59 for the pipeline checks below) and 14 integration tests (Playwright against a live server)
+- 108 unit tests (Jest: 42 for the API, 66 for the pipeline checks below) and 14 integration tests (Playwright against a live server)
 - [Workflow checks](#gates-keyless-logins-and-terraform): eight rules fail the build if a stored cloud key, a wide token permission or an ungated deploy appears
 - An [approval-gate drill](#gates-keyless-logins-and-terraform) plays a pull request, an approval, a rejection and no answer against every deploy job
 - A [Terraform pipeline](#gates-keyless-logins-and-terraform): format, validate, lint, scan, plan on the pull request, apply only after approval on main
@@ -96,7 +96,7 @@ Three more pieces sit around the five stages. None needs a cloud account or a st
 | Piece | What it shows | Run it |
 |---|---|---|
 | Workflow checks | Eight rules read every workflow file: no long-lived cloud key, `id-token: write` only on the one job that needs it, deploy and apply jobs wait on an environment and run only from `main` | `npm run check:workflows` |
-| Approval-gate drill | Four what-ifs per deploy job (pull request, approved, rejected, nobody answers). `--live owner/repo` also asks GitHub whether the gate is really switched on | `npm run drill:approval` |
+| Approval-gate drill | Four what-ifs per deploy job (pull request, approved, rejected, nobody answers), played against the gates listed in `infra/approval-gates.json`. Only `--live owner/repo` asks GitHub whether a gate is really switched on | `npm run drill:approval` |
 | Keyless login (OIDC) | A workflow asks GitHub for a short-lived token and checks its claims against a built-in mock trust policy. The token is never printed | [`oidc-demo.yml`](.github/workflows/oidc-demo.yml) |
 | Terraform pipeline | Format, validate, TFLint and Checkov on every pull request; the plan is posted as a comment; apply runs only on `main`, from the saved plan, after approval | [`terraform.yml`](.github/workflows/terraform.yml) |
 
@@ -119,7 +119,7 @@ To switch an approval gate on: Settings, Environments, pick `staging` or `terraf
 
 | Evidence | Where |
 |---|---|
-| 42 unit tests and 14 integration tests, all passing (the 59 pipeline-check tests were added later) | [Run on main (2026-10-19)](https://github.com/rizvihiqrar/cicd-pipeline-demo/actions/runs/39320454369) |
+| 42 unit tests and 14 integration tests, all passing (the 66 pipeline-check tests were added later) | [Run on main (2026-10-19)](https://github.com/rizvihiqrar/cicd-pipeline-demo/actions/runs/39320454369) |
 | All five jobs green in 1 minute 38 seconds | [Same run](https://github.com/rizvihiqrar/cicd-pipeline-demo/actions/runs/39320454369) |
 | 81.8% line coverage against an 80% minimum | `npm run test:unit -- --coverage` |
 | The gate caught a failure: the first run on main failed at Unit Tests, so integration, build and deploy were skipped | [First run](https://github.com/rizvihiqrar/cicd-pipeline-demo/actions/workflows/ci-cd.yml?query=branch%3Amain) |

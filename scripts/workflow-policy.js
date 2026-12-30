@@ -43,8 +43,16 @@ function hasIdTokenWrite(perms) {
   return Boolean(perms) && typeof perms === 'object' && perms['id-token'] === 'write';
 }
 
+// True only for a condition that is a plain "and" of comparisons and includes github.ref == 'refs/heads/main'.
+// An "or", a "not" or a != comparison on the ref does not count.
+function requiresMain(cond) {
+  const text = String(cond ?? '').replace(/^\$\{\{|\}\}$/g, '').trim().replace(/\s+/g, ' ');
+  if (text === '' || text.includes('||') || text.includes('(') || /![^=]/.test(text)) return false;
+  return text.split('&&').some((part) => part.trim() === "github.ref == 'refs/heads/main'");
+}
+
 function onlyMain(doc, job) {
-  if (String(job.if ?? '').includes('refs/heads/main')) return true;
+  if (requiresMain(job.if)) return true;
   const t = triggers(doc);
   if ('pull_request' in t || 'pull_request_target' in t) return false;
   const branches = asArray(t.push?.branches);
@@ -128,6 +136,6 @@ function main(argv) {
   return failures.length ? 1 : 0;
 }
 
-module.exports = { checkWorkflow, checkDir, RULES };
+module.exports = { checkWorkflow, checkDir, requiresMain, RULES };
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

@@ -43,6 +43,8 @@ jobs:
           terraform -chdir=terraform validate
 
       - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: v0.66.0
 
       - name: TFLint
         run: |
@@ -51,7 +53,7 @@ jobs:
 
       - name: Checkov (policy and secret scan)
         run: |
-          pip install --quiet checkov
+          pip install --quiet checkov==3.4.20
           checkov -d terraform --framework terraform secrets --compact --quiet
 
   plan:

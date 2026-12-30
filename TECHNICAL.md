@@ -89,7 +89,7 @@ The tarball holds `src`, `server.js`, `package.json`, `package-lock.json` and pr
 
 ### Workflow checks
 
-[`scripts/workflow-policy.js`](scripts/workflow-policy.js) reads every file in `.github/workflows/` and applies eight rules. It reads text only, so it needs no network. The lint job runs it (`npm run check:workflows`) and 22 unit tests cover it, including one test per rule that breaks a real workflow file and expects the rule to fail.
+[`scripts/workflow-policy.js`](scripts/workflow-policy.js) reads every file in `.github/workflows/` and applies eight rules. It reads text only, so it needs no network. The lint job runs it (`npm run check:workflows`) and 25 unit tests cover it, including one test per rule that breaks a real workflow file and expects the rule to fail.
 
 | Id | Rule | Fails when |
 |---|---|---|
@@ -98,7 +98,7 @@ The tarball holds `src`, `server.js`, `package.json`, `package-lock.json` and pr
 | WP-3 | `id-token: write` is on the job | it is granted at the top of the file, so every job could mint a token |
 | WP-4 | No token on pull requests | a job that can mint a token can also run from a pull request |
 | WP-5 | A deploy waits on an environment | a job named or titled deploy, apply, release or publish has no `environment:` |
-| WP-6 | A deploy runs only from main | the same job has no `if` naming `refs/heads/main`, and the workflow can run from a pull request or another branch |
+| WP-6 | A deploy runs only from main | the same job has no `if` that requires `github.ref == 'refs/heads/main'` (a plain `&&` of comparisons; an `||`, a `!` or a `!=` on the ref does not count), and the workflow can run from a pull request or another branch |
 | WP-7 | Default permissions are set | there is no top-level `permissions:` block |
 | WP-8 | Actions are not on a moving branch | `uses: owner/action@main` (or `master`, `HEAD`) |
 
@@ -108,6 +108,7 @@ npm run check:workflows     # PASS or FAIL for each rule, with the file and job 
 
 #### Limits
 
+- WP-1 goes by names and patterns, so a stored cloud key under an unusual secret name would slip through. Treat it as a strong habit check, not a scanner; Checkov's secrets scan in the Terraform workflow is the second net.
 - It checks the files, not the settings behind them. Whether a gate is switched on is the drill's `--live` check.
 - A third-party action can still read the token it is given. WP-8 stops the easiest swap, and pinning to a full commit hash is the stronger habit.
 
@@ -122,14 +123,14 @@ npm run check:workflows     # PASS or FAIL for each rule, with the file and job 
 | Push to main, rejected | waits, then stops; the jobs after it are skipped |
 | Push to main, nobody answers | keeps waiting |
 
-A job that runs without waiting fails the drill ("without waiting: no gate is switched on for it"). The `if` reader understands `==`, `!=` and `&&` over quoted text and context names. Anything else is reported as unreadable rather than guessed.
+A job that runs without waiting fails the drill ("without waiting: no gate is switched on for it"). The `if` reader understands `==`, `!=` and `&&` over quoted text and the github context names it knows. Anything else (an `||`, a `!`, a function call, an unknown name such as `vars.X`) is reported as unreadable rather than guessed. The default run is a structural drill of the files; only `--live` shows whether the gates are switched on in GitHub.
 
 ```bash
 npm run drill:approval                                          # the files
 npm run drill:approval -- --live rizvihiqrar/cicd-pipeline-demo # also asks GitHub (needs the gh tool)
 ```
 
-`--live` fails until Required reviewers is ticked on each environment, which is a setting only the repository owner can change. 16 unit tests cover the drill, including removing the `environment:` line, removing the main-only condition and listing a gate with zero reviewers.
+`--live` fails until Required reviewers is ticked on each environment, which is a setting only the repository owner can change. 17 unit tests cover the drill, including removing the `environment:` line, removing the main-only condition and listing a gate with zero reviewers.
 
 ### Keyless logins with OIDC
 
@@ -141,7 +142,7 @@ npm run drill:approval -- --live rizvihiqrar/cicd-pipeline-demo # also asks GitH
 | `aud` | `api://cicd-pipeline-demo-mock` |
 | `ref` | `refs/heads/main` |
 
-A pull request run has a different `sub` (`...:pull_request`), so it is denied: that is why WP-4 keeps token-minting jobs off pull requests. 12 unit tests cover the decision. A long-lived key is the thing to avoid: it can leak, it does not expire, and it works from anywhere. WP-1 is the check that stops one from being added.
+A pull request run has a different `sub` (`...:pull_request`), so it is denied: that is why WP-4 keeps token-minting jobs off pull requests. 15 unit tests cover the decision and the command line. A long-lived key is the thing to avoid: it can leak, it does not expire, and it works from anywhere. WP-1 is the check that stops one from being added.
 
 ### Terraform pipeline
 
@@ -154,7 +155,7 @@ A pull request run has a different `sub` (`...:pull_request`), so it is denied: 
 | `comment` | pull requests from this repository only: creates or updates one comment with the plan. It is the only job with `pull-requests: write` |
 | `apply` | only on `main`, in the `terraform-apply` environment (waits for a person once Required reviewers is on); applies the saved `tfplan`, not a fresh plan, so what runs is what was reviewed |
 
-The lock file lists checksums for Linux, Windows and macOS, so every run uses the same provider build. Run the checks locally with Docker, with no install:
+The lock file lists checksums for Linux, Windows and macOS, so every run uses the same provider build. TFLint (v0.66.0) and Checkov (3.4.20) are pinned, so a new release cannot turn the checks red by itself. Run the checks locally with Docker, with no install:
 
 ```bash
 docker run --rm -v "$PWD/terraform:/w" -w /w hashicorp/terraform:1.9 fmt -check
@@ -332,12 +333,12 @@ To make the GitHub deploy wait for a person, add required reviewers under **Sett
 
 ## Test coverage
 
-**Unit tests** (`tests/unit/`, 101 tests: 42 for the API and 59 for the pipeline checks):
+**Unit tests** (`tests/unit/`, 108 tests: 42 for the API and 66 for the pipeline checks):
 
 - `productService.test.js`: create, getAll, getById, update, remove, and the validation rules
 - `routes.test.js`: route handlers tested with a mock-injected service (the same pattern as Moq in C# unit testing), covering the 200, 201, 204, 400 and 404 paths
 - `errorHandler.test.js`: the error-handling middleware
-- `workflow-policy.test.js`, `approval-drill.test.js`, `oidc-trust.test.js`, `terraform-pipeline.test.js`: the checks described under [Features](#workflow-checks), 22, 16, 12 and 9 tests (rule by rule, each with a deliberate break)
+- `workflow-policy.test.js`, `approval-drill.test.js`, `oidc-trust.test.js`, `terraform-pipeline.test.js`: the checks described under [Features](#workflow-checks), 25, 17, 15 and 9 tests (rule by rule, each with a deliberate break)
 
 **Integration tests** (`tests/integration/`, 14 tests):
 

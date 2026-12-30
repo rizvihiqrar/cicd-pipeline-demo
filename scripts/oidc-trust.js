@@ -25,7 +25,10 @@ function evaluate(claims, policy, nowSeconds = Math.floor(Date.now() / 1000)) {
 }
 
 function main(argv) {
-  const get = (flag) => argv[argv.indexOf(flag) + 1];
+  const get = (flag) => {
+    const at = argv.indexOf(flag);
+    return at === -1 ? undefined : argv[at + 1];
+  };
   const policyPath = get('--policy') ?? 'infra/oidc/trust-policy.json';
   const claimsPath = get('--claims');
   const policy = JSON.parse(fs.readFileSync(policyPath, 'utf8'));

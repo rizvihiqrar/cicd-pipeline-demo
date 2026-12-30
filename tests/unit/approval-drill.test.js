@@ -104,6 +104,12 @@ describe('evalCondition', () => {
   it('throws on something it cannot read', () => {
     expect(() => evalCondition("contains(github.ref, 'main')", ctx)).toThrow(/cannot read/);
   });
+
+  it('throws on an or, a not and a context name it does not know instead of guessing', () => {
+    expect(() => evalCondition("github.ref == 'refs/heads/main' || github.event_name == 'push'", ctx)).toThrow(/cannot read/);
+    expect(() => evalCondition("!(github.ref == 'refs/heads/main')", ctx)).toThrow(/cannot read/);
+    expect(() => evalCondition("vars.DEPLOY == 'yes'", ctx)).toThrow(/not a value the drill knows/);
+  });
 });
 
 describe('liveGateOn', () => {

@@ -71,3 +71,33 @@ describe('the mock trust policy', () => {
     expect(r.reasons).toHaveLength(3);
   });
 });
+
+describe('the command line', () => {
+  const { spawnSync } = require('child_process');
+  const script = path.join(__dirname, '..', '..', 'scripts', 'oidc-trust.js');
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', cwd: path.join(__dirname, '..', '..') });
+
+  it('with no flags prints what the policy accepts and exits 0', () => {
+    const r = run();
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain(policy.subject);
+  });
+
+  it('with only --claims uses the default policy file instead of reading a flag as a file name', () => {
+    const file = path.join(require('os').tmpdir(), `claims-${process.pid}.json`);
+    fs.writeFileSync(file, JSON.stringify({ ...good, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300 }));
+    const r = run('--claims', file);
+    fs.rmSync(file);
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toContain('ALLOW');
+  });
+
+  it('exits 1 with the reasons when the claims are wrong', () => {
+    const file = path.join(require('os').tmpdir(), `claims-bad-${process.pid}.json`);
+    fs.writeFileSync(file, JSON.stringify({ ...good, aud: 'other', iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300 }));
+    const r = run('--claims', file);
+    fs.rmSync(file);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/DENY[\s\S]*audience/);
+  });
+});

@@ -18,19 +18,20 @@ const GATED_JOB = /(deploy|apply|release|publish)/i;
 
 class UnsupportedCondition extends Error {}
 
-function operand(token, ctx) {
-  const t = token.trim();
-  const quoted = t.match(/^'(.*)'$/);
-  if (quoted) return quoted[1];
-  if (/^[A-Za-z_][A-Za-z0-9_.]*$/.test(t)) return ctx[t] ?? '';
-  throw new UnsupportedCondition(`cannot read the condition part "${t}"`);
+const OPERAND = "([A-Za-z_][A-Za-z0-9_.]*|'[^']*')";
+const COMPARISON = new RegExp(`^${OPERAND} (==|!=) ${OPERAND}$`);
+
+function operand(t, ctx) {
+  if (t.startsWith("'")) return t.slice(1, -1);
+  if (!(t in ctx)) throw new UnsupportedCondition(`cannot read the condition: "${t}" is not a value the drill knows`);
+  return ctx[t];
 }
 
 function evalCondition(cond, ctx) {
   if (cond === undefined || cond === null || cond === true) return true;
   const text = String(cond).replace(/^\$\{\{|\}\}$/g, '').trim().replace(/\s+/g, ' ');
   return text.split('&&').every((part) => {
-    const m = part.trim().match(/^(.+?) (==|!=) (.+)$/);
+    const m = part.trim().match(COMPARISON);
     if (!m) throw new UnsupportedCondition(`cannot read the condition "${part.trim()}"`);
     const [, a, op, b] = m;
     const same = operand(a, ctx) === operand(b, ctx);
@@ -130,17 +131,25 @@ function main(argv) {
   const root = path.join(__dirname, '..');
   const gates = loadGates(path.join(root, 'infra', 'approval-gates.json'));
   const results = drillDir(path.join(root, '.github', 'workflows'), gates);
+  console.log('Structural drill: it plays the workflow files against the gates listed in infra/approval-gates.json. Only --live asks GitHub whether they are switched on.');
   for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.file} / ${r.title}: ${r.detail}`);
   let failed = results.filter((r) => !r.ok).length;
   const liveAt = argv.indexOf('--live');
   if (liveAt !== -1) {
     const repo = argv[liveAt + 1];
+    if (!repo || repo.startsWith('--')) {
+      console.log('FAIL live / --live needs a repository, like rizvihiqrar/cicd-pipeline-demo');
+      return 1;
+    }
     for (const name of Object.keys(gates)) {
       let on;
       try {
-        on = liveGateOn(JSON.parse(execFileSync('gh', ['api', `repos/${repo}/environments/${name}`], { encoding: 'utf8' })));
-      } catch {
-        on = false;
+        on = liveGateOn(JSON.parse(execFileSync('gh', ['api', `repos/${repo}/environments/${name}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })));
+      } catch (e) {
+        const why = String(e.stderr || e.message).trim().split('\n')[0];
+        console.log(`FAIL live / could not ask GitHub about "${name}": ${why}`);
+        failed += 1;
+        continue;
       }
       console.log(`${on ? 'PASS' : 'FAIL'} live / environment "${name}" ${on ? 'has' : 'has no'} required reviewers in GitHub settings`);
       if (!on) failed += 1;

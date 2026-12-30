@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { checkWorkflow, checkDir, RULES } = require('../../scripts/workflow-policy');
+const { checkWorkflow, checkDir, requiresMain, RULES } = require('../../scripts/workflow-policy');
 
 const dir = path.join(__dirname, '..', '..', '.github', 'workflows');
 const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
@@ -123,6 +123,27 @@ describe('WP-5 and WP-6 deploy gates', () => {
   it('matches the job display name too', () => {
     const bad = GOOD.replace('  deploy:\n', '  ship:\n    name: Deploy to staging\n').replace('    environment: staging\n', '');
     expect(rulesHit(bad)).toContain('WP-5');
+  });
+});
+
+describe('what counts as limited to main', () => {
+  it('accepts a plain and of comparisons that includes the main ref', () => {
+    expect(requiresMain("github.ref == 'refs/heads/main'")).toBe(true);
+    expect(requiresMain("github.ref == 'refs/heads/main' && github.event_name != 'pull_request'")).toBe(true);
+    expect(requiresMain("${{ github.ref == 'refs/heads/main' }}")).toBe(true);
+  });
+
+  it('rejects a != comparison, an or, a not and a call', () => {
+    expect(requiresMain("github.ref != 'refs/heads/main'")).toBe(false);
+    expect(requiresMain("github.ref == 'refs/heads/main' || github.event_name == 'pull_request'")).toBe(false);
+    expect(requiresMain("!(github.ref == 'refs/heads/main')")).toBe(false);
+    expect(requiresMain("contains(github.ref, 'refs/heads/main')")).toBe(false);
+    expect(requiresMain(undefined)).toBe(false);
+  });
+
+  it('WP-6 flags a deploy whose condition only mentions main', () => {
+    const bad = GOOD.replace("if: github.ref == 'refs/heads/main'", "if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'").replace('on:\n  push:\n    branches: [main]', 'on:\n  pull_request:\n  push:\n    branches: [main]');
+    expect(rulesHit(bad)).toEqual(expect.arrayContaining(['WP-4', 'WP-6']));
   });
 });
 
