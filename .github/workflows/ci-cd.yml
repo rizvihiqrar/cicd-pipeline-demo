@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# Read-only by default; no job here needs to write to the repository.
+permissions:
+  contents: read
+
 # ── Pipeline overview ──────────────────────────────────────────────────────────
 #
 #  lint ──► unit-test ──► integration-test ──► build-artifact ──► deploy
@@ -34,6 +38,14 @@ jobs:
 
       - name: Run ESLint
         run: npm run lint
+
+      # The workflows are checked too: no stored cloud keys, narrow OIDC permissions, and a
+      # deploy that waits on an environment. The drill plays approve, reject and no answer.
+      - name: Check the workflows
+        run: npm run check:workflows
+
+      - name: Approval-gate drill
+        run: npm run drill:approval
 
   # ── 2. Unit tests ───────────────────────────────────────────────────────────
   unit-test:

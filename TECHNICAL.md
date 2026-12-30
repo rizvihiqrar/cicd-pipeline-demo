@@ -7,6 +7,10 @@ How the pipeline is built, how the three platforms differ, and how to run and ch
 ## Contents
 
 - [Features](#features)
+- [Workflow checks](#workflow-checks)
+- [Approval-gate drill](#approval-gate-drill)
+- [Keyless logins with OIDC](#keyless-logins-with-oidc)
+- [Terraform pipeline](#terraform-pipeline)
 - [Three-platform comparison](#three-platform-comparison)
 - [Configuration](#configuration)
 - [CI integration](#ci-integration)
@@ -82,6 +86,84 @@ Each run keeps three artifacts: the coverage report, the Playwright report and t
 | `product-api` (`product-api.tar.gz`) | `build-artifact` | 7 days |
 
 The tarball holds `src`, `server.js`, `package.json`, `package-lock.json` and production `node_modules` only. Tests, coverage, the Playwright report and `.git` are excluded.
+
+### Workflow checks
+
+[`scripts/workflow-policy.js`](scripts/workflow-policy.js) reads every file in `.github/workflows/` and applies eight rules. It reads text only, so it needs no network. The lint job runs it (`npm run check:workflows`) and 25 unit tests cover it, including one test per rule that breaks a real workflow file and expects the rule to fail.
+
+| Id | Rule | Fails when |
+|---|---|---|
+| WP-1 | No long-lived cloud key | a login step takes `aws-access-key-id`, `client-secret` or similar; a variable such as `AWS_SECRET_ACCESS_KEY` is set; a `secrets.*` name looks like a cloud key; or a key such as `AKIA...` is written in the file. Comment lines are skipped |
+| WP-2 | A keyless login has `id-token: write` | a job uses a cloud login action, or reads `ACTIONS_ID_TOKEN_REQUEST_URL`, without that permission |
+| WP-3 | `id-token: write` is on the job | it is granted at the top of the file, so every job could mint a token |
+| WP-4 | No token on pull requests | a job that can mint a token can also run from a pull request |
+| WP-5 | A deploy waits on an environment | a job named or titled deploy, apply, release or publish has no `environment:` |
+| WP-6 | A deploy runs only from main | the same job has no `if` that requires `github.ref == 'refs/heads/main'` (a plain `&&` of comparisons; an `||`, a `!` or a `!=` on the ref does not count), and the workflow can run from a pull request or another branch |
+| WP-7 | Default permissions are set | there is no top-level `permissions:` block |
+| WP-8 | Actions are not on a moving branch | `uses: owner/action@main` (or `master`, `HEAD`) |
+
+```bash
+npm run check:workflows     # PASS or FAIL for each rule, with the file and job that broke it
+```
+
+#### Limits
+
+- WP-1 goes by names and patterns, so a stored cloud key under an unusual secret name would slip through. Treat it as a strong habit check, not a scanner; Checkov's secrets scan in the Terraform workflow is the second net.
+- It checks the files, not the settings behind them. Whether a gate is switched on is the drill's `--live` check.
+- A third-party action can still read the token it is given. WP-8 stops the easiest swap, and pinning to a full commit hash is the stronger habit.
+
+### Approval-gate drill
+
+[`scripts/approval-drill.js`](scripts/approval-drill.js) walks each workflow's job graph (`needs`, `if`, `environment`) four times. The gates it expects are written in [`infra/approval-gates.json`](infra/approval-gates.json).
+
+| Scenario | Expected for the deploy or apply job |
+|---|---|
+| Pull request | skipped: it never asks anyone |
+| Push to main, approved | waits for the gate, then runs |
+| Push to main, rejected | waits, then stops; the jobs after it are skipped |
+| Push to main, nobody answers | keeps waiting |
+
+A job that runs without waiting fails the drill ("without waiting: no gate is switched on for it"). The `if` reader understands `==`, `!=` and `&&` over quoted text and the github context names it knows. Anything else (an `||`, a `!`, a function call, an unknown name such as `vars.X`) is reported as unreadable rather than guessed. The default run is a structural drill of the files; only `--live` shows whether the gates are switched on in GitHub.
+
+```bash
+npm run drill:approval                                          # the files
+npm run drill:approval -- --live rizvihiqrar/cicd-pipeline-demo # also asks GitHub (needs the gh tool)
+```
+
+`--live` fails until Required reviewers is ticked on each environment, which is a setting only the repository owner can change. 17 unit tests cover the drill, including removing the `environment:` line, removing the main-only condition and listing a gate with zero reviewers.
+
+### Keyless logins with OIDC
+
+[`oidc-demo.yml`](.github/workflows/oidc-demo.yml) runs on `main` in the `staging` environment. Its one job holds `id-token: write`, asks GitHub for a token for the audience `api://cicd-pipeline-demo-mock`, masks it, keeps only the decoded claims, and hands them to [`scripts/oidc-trust.js`](scripts/oidc-trust.js). That script stands in for the cloud: it compares the claims with [`infra/oidc/trust-policy.json`](infra/oidc/trust-policy.json) (issuer, audience, subject, repository, branch, and an age limit of 600 seconds) and prints ALLOW, or DENY with every reason. A real cloud also checks the token's signature against GitHub's published keys; the mock does not.
+
+| Claim | Value in a deploy to staging |
+|---|---|
+| `sub` | `repo:rizvihiqrar/cicd-pipeline-demo:environment:staging` |
+| `aud` | `api://cicd-pipeline-demo-mock` |
+| `ref` | `refs/heads/main` |
+
+A pull request run has a different `sub` (`...:pull_request`), so it is denied: that is why WP-4 keeps token-minting jobs off pull requests. 15 unit tests cover the decision and the command line. A long-lived key is the thing to avoid: it can leak, it does not expire, and it works from anywhere. WP-1 is the check that stops one from being added.
+
+### Terraform pipeline
+
+[`terraform.yml`](.github/workflows/terraform.yml) runs on pull requests and pushes that touch `terraform/`. The stack in [`terraform/`](terraform) writes one file with the free built-in `local` provider, so there is no cloud account and nothing is stored.
+
+| Job | What it does |
+|---|---|
+| `checks` | `terraform fmt -check`, `terraform validate`, TFLint, then Checkov on the Terraform files and for committed secrets |
+| `plan` | `terraform plan -out=tfplan`; uploads the plan and shows it in the run summary |
+| `comment` | pull requests from this repository only: creates or updates one comment with the plan. It is the only job with `pull-requests: write` |
+| `apply` | only on `main`, in the `terraform-apply` environment (waits for a person once Required reviewers is on); applies the saved `tfplan`, not a fresh plan, so what runs is what was reviewed |
+
+The lock file lists checksums for Linux, Windows and macOS, so every run uses the same provider build. TFLint (v0.66.0) and Checkov (3.4.20) are pinned, so a new release cannot turn the checks red by itself. Run the checks locally with Docker, with no install:
+
+```bash
+docker run --rm -v "$PWD/terraform:/w" -w /w hashicorp/terraform:1.9 fmt -check
+docker run --rm -v "$PWD/terraform:/w" -w /w ghcr.io/terraform-linters/tflint:latest
+docker run --rm -v "$PWD/terraform:/w" bridgecrew/checkov -d /w --framework terraform secrets
+```
+
+Each check was broken once on purpose: bad spacing fails `fmt` (exit 3), a misspelled variable fails `validate` (1), a variable with no type fails TFLint (2), and a key written into a default fails Checkov (1). 9 unit tests read `terraform.yml` and the folder so none of this can be taken out quietly. The first run of the workflow on GitHub is the live proof; the stack cannot touch anything outside the runner.
 
 ## Three-platform comparison
 
@@ -251,11 +333,12 @@ To make the GitHub deploy wait for a person, add required reviewers under **Sett
 
 ## Test coverage
 
-**Unit tests** (`tests/unit/`, 42 tests):
+**Unit tests** (`tests/unit/`, 108 tests: 42 for the API and 66 for the pipeline checks):
 
 - `productService.test.js`: create, getAll, getById, update, remove, and the validation rules
 - `routes.test.js`: route handlers tested with a mock-injected service (the same pattern as Moq in C# unit testing), covering the 200, 201, 204, 400 and 404 paths
 - `errorHandler.test.js`: the error-handling middleware
+- `workflow-policy.test.js`, `approval-drill.test.js`, `oidc-trust.test.js`, `terraform-pipeline.test.js`: the checks described under [Features](#workflow-checks), 25, 17, 15 and 9 tests (rule by rule, each with a deliberate break)
 
 **Integration tests** (`tests/integration/`, 14 tests):
 
@@ -305,6 +388,9 @@ Teams move between CI systems. The comparison tables show that the ideas are the
 npm install
 npm run lint              # ESLint
 npm run test:unit         # Jest unit tests
+npm run check:workflows   # the eight workflow rules
+npm run drill:approval    # the approval-gate drill
+npm run check:oidc        # prints what the mock trust policy accepts
 npm run test:integration  # Playwright integration tests
 npm start                 # API on http://localhost:3001
 ```
@@ -339,9 +425,19 @@ cicd-pipeline-demo/
 │   │   └── errorHandler.test.js
 │   └── integration/
 │       └── products.spec.js
+├── scripts/
+│   ├── workflow-policy.js          # Eight rules over the workflow files
+│   ├── approval-drill.js           # Approve / reject / no-answer drill
+│   ├── oidc-trust.js               # Mock cloud trust policy check
+│   └── screenshots/                # Playwright script that refreshes the screenshots
+├── infra/
+│   ├── approval-gates.json         # The gates the drill expects
+│   └── oidc/trust-policy.json      # Mock trust policy for the OIDC demo
+├── terraform/                      # Local-provider stack for the Terraform pipeline
 ├── docs/assets/                    # Banner and screenshots used by the READMEs
-├── scripts/screenshots/            # Playwright script that refreshes the screenshots
 ├── .github/workflows/ci-cd.yml     # GitHub Actions pipeline
+├── .github/workflows/terraform.yml # Terraform: checks, plan comment, approved apply
+├── .github/workflows/oidc-demo.yml # Keyless token and mock trust policy
 ├── .gitlab-ci.yml                  # GitLab CI pipeline
 ├── azure-pipelines.yml             # Azure DevOps pipeline
 ├── jest.config.cjs

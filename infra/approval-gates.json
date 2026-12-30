@@ -1,0 +1,7 @@
+{
+  "description": "The approval gates this repository is meant to have, written down so a drill can check them. Environment names match the `environment:` lines in the workflows. Illustrative: switching a gate on is a click in GitHub settings, and `npm run drill:approval -- --live owner/repo` checks that it was done.",
+  "gates": {
+    "staging": { "requiredReviewers": 1 },
+    "terraform-apply": { "requiredReviewers": 1 }
+  }
+}

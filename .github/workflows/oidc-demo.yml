@@ -1,0 +1,42 @@
+name: Keyless identity demo (OIDC)
+
+# Shows what a cloud sees when a workflow logs in with no stored key: GitHub signs a
+# short-lived token for this exact run, and a trust policy decides whether to accept it.
+# There is no cloud here, so the trust policy is a built-in mock (infra/oidc/trust-policy.json)
+# and the "cloud" is scripts/oidc-trust.js. The token itself is never printed, only its claims.
+
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/oidc-trust.js', 'infra/oidc/**', '.github/workflows/oidc-demo.yml']
+  workflow_dispatch:
+
+# Nothing by default. The one job below asks for id-token itself, and only there.
+permissions: {}
+
+jobs:
+  claims:
+    name: Mint a token and check it against the mock trust policy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Request the run's OIDC token
+        run: |
+          set -eu
+          token=$(curl -sS --fail -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://cicd-pipeline-demo-mock" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).value))')
+          echo "::add-mask::$token"
+          echo "$token" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>require("fs").writeFileSync("claims.json", Buffer.from(s.trim().split(".")[1], "base64url")))'
+
+      - name: Decide with the mock trust policy
+        run: node scripts/oidc-trust.js --claims claims.json --policy infra/oidc/trust-policy.json

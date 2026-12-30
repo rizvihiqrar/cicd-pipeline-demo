@@ -1,0 +1,11 @@
+{
+  "description": "Mock trust policy: what a cloud would write down before it accepts a GitHub Actions token. Illustrative, no cloud account.",
+  "issuer": "https://token.actions.githubusercontent.com",
+  "audience": "api://cicd-pipeline-demo-mock",
+  "subject": "repo:rizvihiqrar/cicd-pipeline-demo:environment:staging",
+  "claims": {
+    "repository": "rizvihiqrar/cicd-pipeline-demo",
+    "ref": "refs/heads/main"
+  },
+  "maxTokenAgeSeconds": 600
+}
