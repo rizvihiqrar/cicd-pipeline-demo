@@ -8,12 +8,16 @@
 
 const fs = require('fs');
 
+// GitHub can write the owner and repository ids into the subject (repo:owner@123/name@456:environment:x).
+// The ids are removed before comparing, so the policy reads the same either way.
+const plainSubject = (sub) => String(sub).replace(/@\d+/g, '');
+
 function evaluate(claims, policy, nowSeconds = Math.floor(Date.now() / 1000)) {
   const reasons = [];
   if (claims.iss !== policy.issuer) reasons.push(`issuer is ${claims.iss}, expected ${policy.issuer}`);
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!aud.includes(policy.audience)) reasons.push(`audience ${aud.join(',')} is not ${policy.audience}`);
-  if (claims.sub !== policy.subject) reasons.push(`subject is ${claims.sub}, expected ${policy.subject}`);
+  if (plainSubject(claims.sub) !== policy.subject) reasons.push(`subject is ${claims.sub}, expected ${policy.subject}`);
   for (const [k, v] of Object.entries(policy.claims ?? {})) {
     if (claims[k] !== v) reasons.push(`${k} is ${claims[k]}, expected ${v}`);
   }

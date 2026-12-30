@@ -5,7 +5,7 @@ const path = require('path');
 const { checkWorkflow, checkDir, requiresMain, RULES } = require('../../scripts/workflow-policy');
 
 const dir = path.join(__dirname, '..', '..', '.github', 'workflows');
-const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n');
 const rulesHit = (text) => [...new Set(checkWorkflow('t.yml', text).map((f) => f.rule))];
 
 const GOOD = `

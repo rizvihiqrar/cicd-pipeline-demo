@@ -22,6 +22,14 @@ describe('the mock trust policy', () => {
     expect(evaluate(good, policy, NOW)).toEqual({ allowed: true, reasons: [] });
   });
 
+  it('accepts a subject that carries the numeric owner and repository ids', () => {
+    expect(evaluate({ ...good, sub: 'repo:rizvihiqrar@343611746/cicd-pipeline-demo@1422448971:environment:staging' }, policy, NOW).allowed).toBe(true);
+  });
+
+  it('still denies another repository when ids are present', () => {
+    expect(reasons({ ...good, sub: 'repo:someone@1/fork@2:environment:staging' })).toMatch(/subject/);
+  });
+
   it('accepts an audience list that includes the right one', () => {
     expect(evaluate({ ...good, aud: ['other', policy.audience] }, policy, NOW).allowed).toBe(true);
   });

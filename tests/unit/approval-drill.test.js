@@ -7,7 +7,7 @@ const { evalCondition, drillWorkflow, drillDir, liveGateOn, SCENARIOS } = requir
 const root = path.join(__dirname, '..', '..');
 const dir = path.join(root, '.github', 'workflows');
 const gates = JSON.parse(fs.readFileSync(path.join(root, 'infra', 'approval-gates.json'), 'utf8')).gates;
-const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n');
 const failures = (rs) => rs.filter((r) => !r.ok);
 
 describe('the real workflows', () => {
