@@ -46,7 +46,10 @@ npm run lint && npm run test:unit && npm run test:integration && npm start
 - One pipeline, five stages: lint, unit test, integration test, build artifact, deploy
 - Written three times: GitHub Actions, GitLab CI and Azure DevOps Pipelines
 - Every stage waits for the one before it, so a failure stops everything after it
-- 42 unit tests (Jest) and 14 integration tests (Playwright against a live server)
+- 101 unit tests (Jest: 42 for the API, 59 for the pipeline checks below) and 14 integration tests (Playwright against a live server)
+- [Workflow checks](#gates-keyless-logins-and-terraform): eight rules fail the build if a stored cloud key, a wide token permission or an ungated deploy appears
+- An [approval-gate drill](#gates-keyless-logins-and-terraform) plays a pull request, an approval, a rejection and no answer against every deploy job
+- A [Terraform pipeline](#gates-keyless-logins-and-terraform): format, validate, lint, scan, plan on the pull request, apply only after approval on main
 - Unit-test coverage is published as a build artifact, with an 80% line-coverage minimum
 - The deploy is simulated and only runs from `main`. Each platform's file has a place for a person's approval: the GitLab file uses `when: manual`, and on GitHub and Azure DevOps the approval is switched on in the environment's settings (not switched on here)
 - The app is packaged once, as a tarball, and the deploy step downloads and lists that same file
@@ -86,11 +89,37 @@ Each stage only runs when the previous one passes. Failing tests block the artif
 
 The [Technical guide](TECHNICAL.md#key-syntax-differences) shows the same four ideas (job order, artifacts, deploy gate, deploy only from main) side by side in each syntax.
 
+## Gates, keyless logins and Terraform
+
+Three more pieces sit around the five stages. None needs a cloud account or a stored secret.
+
+| Piece | What it shows | Run it |
+|---|---|---|
+| Workflow checks | Eight rules read every workflow file: no long-lived cloud key, `id-token: write` only on the one job that needs it, deploy and apply jobs wait on an environment and run only from `main` | `npm run check:workflows` |
+| Approval-gate drill | Four what-ifs per deploy job (pull request, approved, rejected, nobody answers). `--live owner/repo` also asks GitHub whether the gate is really switched on | `npm run drill:approval` |
+| Keyless login (OIDC) | A workflow asks GitHub for a short-lived token and checks its claims against a built-in mock trust policy. The token is never printed | [`oidc-demo.yml`](.github/workflows/oidc-demo.yml) |
+| Terraform pipeline | Format, validate, TFLint and Checkov on every pull request; the plan is posted as a comment; apply runs only on `main`, from the saved plan, after approval | [`terraform.yml`](.github/workflows/terraform.yml) |
+
+A cloud that trusts GitHub keeps no password for it. It keeps a rule: accept a token from this issuer, for this audience, for this repository and environment. The workflow asks for a token on each run, and the token expires in minutes. With a real cloud, the login step is the only change (the role and account here are placeholders):
+
+```yaml
+permissions:
+  id-token: write      # on the one job that logs in, never the whole workflow
+  contents: read
+steps:
+  - uses: aws-actions/configure-aws-credentials@v4
+    with:
+      role-to-assume: arn:aws:iam::123456789012:role/deploy   # a role, not a key
+      aws-region: ca-central-1
+```
+
+To switch an approval gate on: Settings, Environments, pick `staging` or `terraform-apply`, tick Required reviewers, add yourself, Save. Then run `npm run drill:approval -- --live rizvihiqrar/cicd-pipeline-demo`. The gates are not switched on in this repository yet, so runs go straight through.
+
 ## Results
 
 | Evidence | Where |
 |---|---|
-| 42 unit tests and 14 integration tests, all passing | [Run on main (2026-10-19)](https://github.com/rizvihiqrar/cicd-pipeline-demo/actions/runs/39320454369) |
+| 42 unit tests and 14 integration tests, all passing (the 59 pipeline-check tests were added later) | [Run on main (2026-10-19)](https://github.com/rizvihiqrar/cicd-pipeline-demo/actions/runs/39320454369) |
 | All five jobs green in 1 minute 38 seconds | [Same run](https://github.com/rizvihiqrar/cicd-pipeline-demo/actions/runs/39320454369) |
 | 81.8% line coverage against an 80% minimum | `npm run test:unit -- --coverage` |
 | The gate caught a failure: the first run on main failed at Unit Tests, so integration, build and deploy were skipped | [First run](https://github.com/rizvihiqrar/cicd-pipeline-demo/actions/workflows/ci-cd.yml?query=branch%3Amain) |

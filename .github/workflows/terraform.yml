@@ -1,0 +1,154 @@
+name: Terraform pipeline
+
+# format -> validate -> lint -> policy scan -> plan (posted on the pull request)
+#   -> apply, only on main and only after a person approves the `terraform-apply` environment.
+#
+# Runs against the free built-in `local` provider (it writes one file), so there is no
+# cloud account, no bill and no stored secret. For a real cloud, the login is OIDC: see
+# "Keyless deploys with OIDC" in the README. No key is ever saved in this repository.
+
+on:
+  pull_request:
+    paths: ['terraform/**', '.github/workflows/terraform.yml']
+  push:
+    branches: [main]
+    paths: ['terraform/**', '.github/workflows/terraform.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Format, validate, lint, scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+
+      - name: Format check
+        run: terraform -chdir=terraform fmt -check -diff
+
+      - name: Validate
+        run: |
+          terraform -chdir=terraform init -backend=false
+          terraform -chdir=terraform validate
+
+      - uses: terraform-linters/setup-tflint@v6
+
+      - name: TFLint
+        run: |
+          tflint --chdir=terraform --init
+          tflint --chdir=terraform
+
+      - name: Checkov (policy and secret scan)
+        run: |
+          pip install --quiet checkov
+          checkov -d terraform --framework terraform secrets --compact --quiet
+
+  plan:
+    name: Plan
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+
+      - name: Plan
+        run: |
+          terraform -chdir=terraform init
+          terraform -chdir=terraform plan -input=false -no-color -out=tfplan
+          terraform -chdir=terraform show -no-color tfplan > plan.txt
+
+      - name: Upload the plan
+        uses: actions/upload-artifact@v7
+        with:
+          name: tfplan
+          path: |
+            terraform/tfplan
+            plan.txt
+          retention-days: 7
+
+      - name: Show the plan in the run summary
+        run: |
+          {
+            echo '### Terraform plan'
+            echo '```'
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  comment:
+    name: Post the plan on the pull request
+    needs: plan
+    # Pull requests from forks and from Dependabot get a read-only token, so skip them.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: tfplan
+
+      - name: Create or update the comment
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- terraform-plan -->';
+            const plan = fs.readFileSync('plan.txt', 'utf8').slice(0, 60000);
+            const body = `${marker}\n### Terraform plan\n\n\`\`\`\n${plan}\n\`\`\`\n`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const mine = comments.find((c) => c.body.includes(marker));
+            if (mine) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+  apply:
+    name: Apply (after approval)
+    needs: plan
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Add required reviewers in Settings -> Environments -> terraform-apply to make this wait for a person.
+    environment:
+      name: terraform-apply
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: tfplan
+          path: downloaded
+
+      - name: Apply the exact plan that was reviewed
+        run: |
+          cp downloaded/terraform/tfplan terraform/tfplan
+          terraform -chdir=terraform init -input=false
+          terraform -chdir=terraform apply -input=false tfplan
+          cat terraform/out/*.txt
